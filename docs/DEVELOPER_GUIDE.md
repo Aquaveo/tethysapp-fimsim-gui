@@ -292,6 +292,7 @@ code changed, and update `Docs.tsx` if users will see the change.
 | **LISFLOOD-FP** | Yes (CPU) | Terrain → Roughness → Boundaries → Flow Data → Settings → Run | Run time is estimated in `guards.py` before submit. Runs are limited to 6 h (`FIMSIM_RUN_TIMEOUT_S`) |
 | **TRITON** | No, input deck download only | Terrain → Roughness → Boundaries → Flow Data → Config → Downloads | Needs a GPU. Running it on HPC is planned: GitHub issue #15 (sub-issues #7–#14) |
 | **ARC-Curve2Flood (A2F)** | Yes | DEM → Flowline → Streamflow → Run | Uses NenCarta (the desktop engine). GEOGLOWS works without a key; NWM needs the CIROH key. See [`docs/design-a2f.md`](design-a2f.md) |
+| **OWP HAND-FIM** | Not yet: browser-only preview at `/preview/hand-fim` | AOI → Streamflow and Flood Map | Built on fimserve. The engine is synced to desktop 1.2.3 in fimcore; the wizard is planned in [`docs/hand-fim-plan.md`](hand-fim-plan.md) (tickets HF-1 to HF-8, about 86 h) |
 
 Plus the four **Preparing Input Data** tools (DEM, LULC & Manning's n, Flowline,
 Streamflow Data), whose outputs can be reused in the models. See
@@ -423,6 +424,13 @@ ARC-Curve2Flood (PR #6, with fimcore PR #1); Preparing Input Data tools and reus
   issue #15 (sub-issues #7–#14). Led by the GPU/HPC lead. Open: the CIROH lab PI's
   agreement, the NSF ACCESS ID, and which cluster (Anvil was suggested; CIROH says any
   HPC would work). #8 and #10 don't need a cluster and can start any time.
+
+- **OWP HAND-FIM:** a clickable preview of the desktop's HAND-FIM workflow (branch
+  `feature/hand-fim-preview`). fimcore branch `sync/fimserv-desktop-1.2.3` brings
+  `FIMserv_api.py` up to the desktop (Analysis & Assimilation, fimserve 0.2.13).
+  Never `pip install fimserve` with dependency resolution: use
+  `requirements-fimserv.txt` with `--no-deps`. Next steps and tickets:
+  [`docs/hand-fim-plan.md`](hand-fim-plan.md).
 
 **Known issues and follow-ups (not ticketed yet)**
 - No full log view. The step panel shows the latest progress line and, on failure,
