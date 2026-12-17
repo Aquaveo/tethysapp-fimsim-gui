@@ -101,3 +101,5 @@
 }
 .ps-model-tag.is-deck { background: #7c5cff; }
 .ps-model-tag.is-tool { background: #276749; }
+.ps-model-preview { text-decoration: none; border-style: dashed; }
+.ps-model-tag.is-hand { background: #b7791f; }

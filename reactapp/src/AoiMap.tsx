@@ -63,7 +63,7 @@ export const BOUNDARY_STYLE = {
 export const GAGE_STYLE = { fill: '#48BB78', stroke: '#1C4532' } as const;
 
 /** Vector preview layers (step previews): features carry a `kind` property —
- *  main_river | upstream | downstream — styled to the desktop's symbology. */
+ *  main_river | upstream | downstream | gage | flowline | huc8 — styled to the desktop's symbology. */
 export interface VectorOverlay {
   id: string;
   data: FeatureCollection;
@@ -494,6 +494,21 @@ export default function AoiMap({
         continue;
       }
       map.addSource(srcId, { type: 'geojson', data: vo.data });
+      // HAND-FIM preview: the HUC8 watersheds an AOI touches (dashed outline)
+      map.addLayer({
+        id: `${srcId}-huc`, type: 'line', source: srcId,
+        filter: ['==', ['get', 'kind'], 'huc8'],
+        paint: { 'line-color': '#d69e2e', 'line-width': 2, 'line-dasharray': [3, 2] },
+      });
+      map.addLayer({
+        id: `${srcId}-huclbl`, type: 'symbol', source: srcId,
+        filter: ['==', ['get', 'kind'], 'huc8'],
+        layout: {
+          'text-field': ['get', 'label'], 'text-size': 12,
+          'text-font': ['Noto Sans Bold'],
+        },
+        paint: { 'text-color': '#744210', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+      });
       map.addLayer({
         id: `${srcId}-river`, type: 'line', source: srcId,
         filter: ['in', ['get', 'kind'], ['literal', ['main_river', 'flowline']]],
@@ -537,7 +552,7 @@ export default function AoiMap({
     }
     const wanted = new Set(vectorOverlays.map((v) => `vec-${v.id}`));
     for (const layer of map.getStyle().layers ?? []) {
-      const m = layer.id.match(/^(vec-.*)-(river|pts|nums)$/);
+      const m = layer.id.match(/^(vec-.*)-(huc|huclbl|river|pts|nums)$/);
       if (m && !wanted.has(m[1])) map.removeLayer(layer.id);
     }
     for (const srcId of Object.keys(map.getStyle().sources ?? {})) {
