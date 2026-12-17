@@ -45,3 +45,14 @@
 
 .hf-h3 { font-size: 0.95rem; margin: 1.1rem 0 0.4rem; }
 .hf-stages { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.86rem; }
+
+.hf-table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.84rem; }
+.hf-table th, .hf-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.hf-table th { font-weight: 600; color: var(--color-text-secondary); background: var(--color-surface-alt); }
+.hf-code { color: #975a16; }
+.hf-ok { color: var(--color-success); }
+.hf-bad { color: var(--color-error); }
+.hf-for-run { display: block; font-size: 0.78rem; color: #975a16; }
+.hf-outputs { margin: 0.3rem 0; font-size: 0.84rem; }
+.hf-outputs ul { margin: 0.3rem 0 0.3rem 1.2rem; padding: 0; }
+.hf-outputs code { font-size: 0.78rem; }

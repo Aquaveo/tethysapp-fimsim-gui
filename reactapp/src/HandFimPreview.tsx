@@ -1,6 +1,7 @@
 // reactapp/src/HandFimPreview.tsx
 // OWP HAND-FIM (FIMserv) — a browser-only PREVIEW of the desktop's HAND-FIM
-// workflow (Project → AOI → Flood Map, desktop gui/mode_fimserv.py). Nothing
+// workflow (desktop gui/mode_fimserv.py), laid out like FIMsim's other
+// wizards: Project → Area of Interest → HUC8 / HAND Data → Streamflow → Run. Nothing
 // is saved and nothing runs on the portal: the AOI lives in component state,
 // the HUC8s come straight from the public USGS WBD service, and the Run
 // button is disabled. The real wizard (server job types, fimserve on the
@@ -13,8 +14,9 @@ import type { ServerAoi } from './api';
 import { NEUSE_AOI } from './exampleAois';
 import { areaKm2 } from './geo';
 import {
-  RUN_STAGES, SOURCE_LABELS, STEP_HOURS, bboxPolygon, cardSummary, coverageProblem, defaultCard,
-  WBD_HUC8_URL, huc8QueryBody, isValidPolygon, snapToHour, timestepEstimate, wbdFeatures,
+  RUN_STAGES, SOURCE_LABELS, STEP_HOURS, bboxPolygon, cardReady, cardSummary, coverageProblem, defaultCard,
+  exampleOutputs, hucRows, mapCount, WBD_HUC8_URL, huc8QueryBody, isValidPolygon, snapToHour,
+  timestepEstimate, wbdFeatures,
   type ForecastAgg, type ForecastRange, type HandCard, type HandSource,
 } from './handFim';
 import './NewSimulation.css';
@@ -27,8 +29,12 @@ const STEPS = [
     blurb: 'Name the HAND-FIM project. In the full version everything it makes — HAND data, discharge, flood maps — is stored under it.' },
   { id: 'aoi', label: 'Area of Interest', title: 'Area of Interest',
     blurb: 'Draw or load the study area. HAND-FIM works watershed by watershed, so FIMsim finds the HUC8 basins the area touches; the flood map is clipped back to your area at the end.' },
-  { id: 'fim', label: 'Flood Map', title: 'Streamflow and Flood Map',
-    blurb: 'Choose the National Water Model streamflow for each area, then generate the OWP HAND-FIM flood map.' },
+  { id: 'hand', label: 'HUC8 / HAND Data', title: 'HUC8 Watersheds and HAND Data',
+    blurb: 'OWP publishes HAND data per HUC8 watershed. These are the watersheds your areas touch and what FIMsim downloads for each — there is no terrain, roughness or channel data to prepare yourself.' },
+  { id: 'flow', label: 'Streamflow', title: 'Streamflow',
+    blurb: 'Choose the National Water Model streamflow for each area: a historical record, the hourly assimilated estimate, or a forecast.' },
+  { id: 'run', label: 'Run', title: 'Review and Run',
+    blurb: 'Check what the run will do and what it will produce, then generate the OWP HAND-FIM flood maps.' },
 ] as const;
 
 interface PreviewAoi { id: number; name: string; geometry: Polygon; areaKm2: number }
@@ -140,11 +146,23 @@ export default function HandFimPreview() {
   const setCard = (id: number, patch: Partial<HandCard>) =>
     setCards((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
 
+  const rows = hucRows(aois.map((a) => ({ name: a.name, features: hucs[a.id]?.features ?? [] })));
+  const conusCodes = (id: number) => (hucs[id]?.features ?? [])
+    .map((f) => String(f.properties?.huc8 ?? '')).filter((c) => rows.find((r) => r.code === c)?.conus).sort();
+  const handOk = aois.length > 0 && aois.every((a) => hucs[a.id]?.status === 'done' && conusCodes(a.id).length > 0);
+  const flowOk = aois.every((a) => cards[a.id] && cardReady(cards[a.id]));
+
   // step i is reachable only when every earlier step is complete
-  const stepOk = [!!name.trim(), aois.length > 0, true];
+  const stepOk = [!!name.trim(), aois.length > 0, handOk, flowOk, true];
   const reachable = (i: number) => stepOk.slice(0, i).every(Boolean);
   const canNext = reachable(idx + 1) && idx < STEPS.length - 1;
-  const goTo = (i: number) => { setZoomTo(null); setIdx(i); };
+  const goTo = (i: number) => {
+    // the HAND step frames every HUC8 (HAND data covers each one whole)
+    const box = STEPS[i].id === 'hand' ? bboxPolygon(Object.values(hucs).flatMap((h) => h.features)) : null;
+    setZoomTo(box ? asServerAoi({ id: -999, name: '', geometry: box, areaKm2: 0 }) : null);
+    setIdx(i);
+  };
+  const totalMaps = aois.reduce((n, a) => n + (cards[a.id] ? mapCount(cards[a.id]) : 0), 0);
 
   return (
     <div className="ns-wrap">
@@ -255,7 +273,61 @@ export default function HandFimPreview() {
           </>
         )}
 
-        {step.id === 'fim' && (
+        {step.id === 'hand' && (
+          <>
+            <AoiMap aois={aois.map(asServerAoi)} drawing={false} drawMode="polygon"
+              onDrawComplete={() => undefined} onDrawCancel={() => undefined}
+              zoomTo={zoomTo} vectorOverlays={hucOverlay} />
+            {aois.filter((a) => hucs[a.id]?.status !== 'done').map((a) => (
+              <div key={a.id} className={hucs[a.id]?.status === 'failed' ? 'as-error' : 'hf-muted'} role="status">
+                {hucs[a.id]?.status === 'failed'
+                  ? <>HUC8 lookup for {a.name} failed ({hucs[a.id]?.error}).{' '}
+                    <button type="button" className="button-secondary" onClick={() => lookupHucs(a.id, a.geometry)}>
+                      Try again
+                    </button></>
+                  : `Finding the HUC8 watersheds for ${a.name}…`}
+              </div>
+            ))}
+            {rows.length > 0 && (
+              <table className="hf-table">
+                <thead>
+                  <tr><th>HUC8</th><th>Watershed</th><th>Area</th><th>Used by</th><th>OWP HAND data</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.code}>
+                      <td><b className="hf-code">{r.code}</b></td>
+                      <td>{r.name}</td>
+                      <td>{Math.round(r.areaSqKm).toLocaleString()} km²</td>
+                      <td>{r.areas.join(', ')}</td>
+                      <td className={r.conus ? 'hf-ok' : 'hf-bad'}>
+                        {r.conus ? '✓ Available' : '✗ Outside the conterminous US — no OWP HAND data'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {aois.some((a) => hucs[a.id]?.status === 'done' && conusCodes(a.id).length === 0) && (
+              <div className="as-error" role="alert">
+                Some areas touch no HUC8 with OWP HAND data. Go back and remove them (HAND-FIM covers the
+                conterminous US only).
+              </div>
+            )}
+            <h3 className="hf-h3">Downloaded for each HUC8</h3>
+            <ul className="hf-stages">
+              <li><b>HAND raster</b> — each cell&apos;s height above the nearest stream (OWP&apos;s terrain product, so no DEM to prepare).</li>
+              <li><b>Catchments and reaches</b> — the NWM stream reaches and the land that drains to each.</li>
+              <li><b>Synthetic rating curves</b> — water stage for a given discharge on every reach (no Manning&apos;s n to set).</li>
+            </ul>
+            <p className="hf-muted">
+              Fetched once per HUC8 from the OWP FIM data store through fimserve, and reused by later runs
+              (can be several GB per HUC8). {rows.length} HUC8{rows.length === 1 ? '' : 's'} for this project.
+            </p>
+          </>
+        )}
+
+        {step.id === 'flow' && (
           <>
             <ul className="hf-cards">
               {aois.map((a) => {
@@ -263,7 +335,7 @@ export default function HandFimPreview() {
                 const problem = coverageProblem(c);
                 const est = timestepEstimate(c);
                 const isOpen = open === a.id;
-                const hucCodes = (hucs[a.id]?.features ?? []).map((f) => String(f.properties?.huc8));
+                const hucCodes = conusCodes(a.id);
                 return (
                   <li key={a.id} className={'hf-card' + (isOpen ? ' is-open' : '')}>
                     <button type="button" className="hf-card-head" onClick={() => setOpen(isOpen ? null : a.id)}
@@ -288,16 +360,62 @@ export default function HandFimPreview() {
                 Apply the first area&apos;s settings to all
               </button>
             )}
+            {!flowOk && <p className="hf-muted">Open the cards marked ⚠ to fix their dates before going on.</p>}
+          </>
+        )}
+
+        {step.id === 'run' && (
+          <>
+            <table className="hf-table">
+              <thead>
+                <tr><th>Area</th><th>HUC8s</th><th>Streamflow</th><th>Flood maps</th></tr>
+              </thead>
+              <tbody>
+                {aois.map((a) => (
+                  <tr key={a.id}>
+                    <td><b>{a.name}</b><br /><span className="hf-muted">{a.areaKm2.toFixed(1)} km²</span></td>
+                    <td>{conusCodes(a.id).join(', ')}</td>
+                    <td>{cardSummary(cards[a.id])}</td>
+                    <td>{mapCount(cards[a.id])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="hf-estimate">
+              → {totalMaps} flood map{totalMaps === 1 ? '' : 's'} in all. Rough time ≈{' '}
+              {totalMaps >= 90 ? `${(totalMaps / 60).toFixed(1)} hours` : `${totalMaps} min`} of mapping
+              (about 1 min per map, the desktop&apos;s estimate), plus the one-off HAND download.
+            </p>
 
             <h3 className="hf-h3">What Run will do</h3>
             <ol className="hf-stages">
-              {RUN_STAGES.map((s) => (
-                <li key={s.title}><b>{s.title}.</b> {s.detail}</li>
+              {RUN_STAGES.map((s, i) => (
+                <li key={s.title}>
+                  <b>{s.title}.</b> {s.detail}
+                  <span className="hf-for-run">
+                    {[
+                      `${rows.filter((r) => r.conus).length} HUC8(s): ${rows.filter((r) => r.conus).map((r) => r.code).join(', ')}`,
+                      [...new Set(aois.map((a) => cardSummary(cards[a.id]).split(' · ')[0]))].join(' + '),
+                      `${totalMaps} map(s) across ${aois.length} area(s)`,
+                      `${aois.length} area(s), each clipped to its own outline`,
+                    ][i]}
+                  </span>
+                </li>
               ))}
             </ol>
+
+            <h3 className="hf-h3">What you get</h3>
+            {aois.map((a) => (
+              <details key={a.id} className="hf-outputs" open={aois.length === 1}>
+                <summary><b>{a.name}</b></summary>
+                <ul>
+                  {exampleOutputs(conusCodes(a.id), cards[a.id]).map((f) => <li key={f}><code>{f}</code></li>)}
+                </ul>
+              </details>
+            ))}
             <p className="hf-muted">
-              Results: a flood extent map for each area (and one per timestep when chosen), shown on the
-              map and downloadable like the other models&apos; results.
+              The clipped flood map is shown on the results map and can be downloaded like the other
+              models&apos; results.
             </p>
           </>
         )}

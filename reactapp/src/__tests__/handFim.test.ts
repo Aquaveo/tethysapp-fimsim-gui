@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Polygon } from 'geojson';
+import type { Feature, Polygon } from 'geojson';
 import {
-  bboxPolygon, cardSummary, coverageProblem, defaultCard, huc8QueryBody, isValidPolygon, snapToHour,
-  timestepEstimate, wbdFeatures,
+  bboxPolygon, cardReady, cardSummary, coverageProblem, defaultCard, exampleOutputs, huc8QueryBody,
+  hucRows, inConus, isValidPolygon, mapCount, snapToHour, timestepEstimate, wbdFeatures,
   type HandCard,
 } from '../handFim';
 
@@ -106,5 +106,56 @@ describe('helpers', () => {
     ]);
     expect(box?.coordinates[0][2]).toEqual([6, 1]);
     expect(bboxPolygon([])).toBeNull();
+  });
+});
+
+const huc = (code: string, name = 'W', areasqkm = 100): Feature => ({
+  type: 'Feature', geometry: null as unknown as Polygon, properties: { huc8: code, name, areasqkm },
+});
+
+describe('five-step helpers', () => {
+  it('inConus: regions 01-18 only, and only 8-digit codes', () => {
+    expect(inConus('03020201')).toBe(true);
+    expect(inConus('18010101')).toBe(true);
+    expect(inConus('19020101')).toBe(false);   // Alaska
+    expect(inConus('20010000')).toBe(false);   // Hawaii
+    expect(inConus('0302020')).toBe(false);
+  });
+
+  it('hucRows: one row per HUC8, listing every area that touches it, sorted', () => {
+    const rows = hucRows([
+      { name: 'A', features: [huc('03020202'), huc('03020201', 'Upper Neuse', 6271)] },
+      { name: 'B', features: [huc('03020201', 'Upper Neuse', 6271)] },
+    ]);
+    expect(rows.map((r) => r.code)).toEqual(['03020201', '03020202']);
+    expect(rows[0]).toMatchObject({ name: 'Upper Neuse', areaSqKm: 6271, areas: ['A', 'B'], conus: true });
+  });
+
+  it('mapCount: overview + timesteps, specific times, or one forecast map', () => {
+    // 2020-05-20 00:00 to 05-22 00:00 every 6 h = 9 timesteps, plus the overview
+    expect(mapCount(card())).toBe(10);
+    expect(mapCount(card({ perTimestep: false }))).toBe(1);
+    expect(mapCount(card({ period: 'specific', specific: ['2020-05-21 00:00:00', '2020-05-21 06:00:00'] }))).toBe(2);
+    expect(mapCount(card({ source: 'forecast' }))).toBe(1);
+  });
+
+  it('exampleOutputs: fimcore names, mosaic only for several HUC8s, A&A timestep naming', () => {
+    const one = exampleOutputs(['03020201'], card({ perTimestep: false }));
+    expect(one.some((f) => f.startsWith('mosaicked_allhuc_extent.tif'))).toBe(false);
+    expect(one.some((f) => f.startsWith('clipped_extent_FIM.tif'))).toBe(true);
+
+    const many = exampleOutputs(['03020201', '03020202'], card());
+    expect(many.some((f) => f.startsWith('mosaicked_allhuc_extent.tif'))).toBe(true);
+    expect(many).toContain('NWM_20200520000000_03020201_inundation.tif  (one per timestep)');
+    expect(many.some((f) => f.startsWith('FloodMaps/index.csv'))).toBe(true);
+
+    const ana = exampleOutputs(['03020201'], card({ source: 'analysis_assim', start: '2024-06-01T05:00', end: '2024-06-02T05:00' }));
+    expect(ana.some((f) => f.startsWith('analysis_assim_03020201_20240601_05UTC_inundation.tif'))).toBe(true);
+  });
+
+  it('cardReady: false on bad dates or no specific times', () => {
+    expect(cardReady(card(), NOW)).toBe(true);
+    expect(cardReady(card({ end: '2020-05-19T00:00' }), NOW)).toBe(false);
+    expect(cardReady(card({ period: 'specific', specific: [] }), NOW)).toBe(false);
   });
 });

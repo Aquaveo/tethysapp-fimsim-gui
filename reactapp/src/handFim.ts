@@ -254,3 +254,77 @@ export function bboxPolygon(features: Feature[]): Polygon | null {
   if (!Number.isFinite(x0)) return null;
   return { type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] };
 }
+
+/** HUC2 regions 01–18 are the conterminous US, which is what OWP HAND data
+ *  covers; Alaska (19), Hawaii (20), the Caribbean (21) and the Pacific
+ *  islands (22) are outside it. */
+export function inConus(huc8: string): boolean {
+  if (!/^\d{8}$/.test(huc8)) return false;
+  const region = Number(huc8.slice(0, 2));
+  return region >= 1 && region <= 18;
+}
+
+export interface HucRow {
+  code: string;
+  name: string;
+  areaSqKm: number;
+  /** names of the study areas that touch this HUC8 */
+  areas: string[];
+  conus: boolean;
+}
+
+/** One row per distinct HUC8 across the study areas, sorted by code. HAND data
+ *  is downloaded once per HUC8 even when several areas share it. */
+export function hucRows(areas: { name: string; features: Feature[] }[]): HucRow[] {
+  const rows = new Map<string, HucRow>();
+  for (const a of areas) {
+    for (const f of a.features) {
+      const code = String(f.properties?.huc8 ?? '');
+      if (!code) continue;
+      const row = rows.get(code) ?? {
+        code, name: String(f.properties?.name ?? ''), areaSqKm: Number(f.properties?.areasqkm ?? 0),
+        areas: [], conus: inConus(code),
+      };
+      if (!row.areas.includes(a.name)) row.areas.push(a.name);
+      rows.set(code, row);
+    }
+  }
+  return [...rows.values()].sort((x, y) => x.code.localeCompare(y.code));
+}
+
+/** Flood maps one card produces for its area: the overview map plus one per
+ *  timestep (range), one per chosen time (specific), or one (forecast). */
+export function mapCount(card: HandCard): number {
+  if (card.source === 'forecast') return 1;
+  if (card.period === 'specific') return card.specific.length;
+  const est = timestepEstimate(card);
+  return 1 + (est ? est.steps : 0);
+}
+
+/** Example output files of one area's run, named as fimcore's FIMserv_api
+ *  writes them (extent family; depth rasters are optional). */
+export function exampleOutputs(hucs: string[], card: HandCard): string[] {
+  const out = hucs.map((h) => `output/flood_${h}/${h}_inundation/  (HAND-FIM rasters for HUC8 ${h})`);
+  if (hucs.length > 1) out.push('mosaicked_allhuc_extent.tif  (all HUC8s merged)');
+  out.push('clipped_extent_FIM.tif  (the flood map, clipped to your area)');
+  if (mapCount(card) > 1 && card.period === 'range' && card.source !== 'forecast') {
+    const h = hucs[0] ?? '03020201';
+    const t = utcMs(card.start);
+    if (!Number.isNaN(t)) {
+      const d = new Date(t).toISOString();
+      const ymd = d.slice(0, 10).replace(/-/g, '');
+      const hh = d.slice(11, 13);
+      out.push(card.source === 'analysis_assim'
+        ? `analysis_assim_${h}_${ymd}_${hh}UTC_inundation.tif  (one per timestep)`
+        : `NWM_${ymd}${hh}0000_${h}_inundation.tif  (one per timestep)`);
+    }
+    out.push('FloodMaps/index.csv  (time, file and flooded km² for every timestep)');
+  }
+  return out;
+}
+
+/** Whether a card is complete enough to run (coverageProblem also catches
+ *  an empty list of specific times). */
+export function cardReady(card: HandCard, nowMs: number = Date.now()): boolean {
+  return coverageProblem(card, nowMs) === null;
+}
