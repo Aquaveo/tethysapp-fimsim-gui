@@ -180,11 +180,15 @@ export function cardSummary(card: HandCard): string {
 /** USGS Watershed Boundary Dataset — the HUC8 layer (public, CORS-open). */
 export const WBD_HUC8_URL = 'https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer/4/query';
 
-/** Query URL for the HUC8s an AOI touches — what the desktop resolves with
- *  fimserve.getIntersectedHUC8ID. Simplified outlines, WGS84 GeoJSON. */
-export function huc8QueryUrl(geom: Polygon | MultiPolygon): string {
-  const rings = geom.type === 'Polygon' ? geom.coordinates : geom.coordinates.flat();
-  const params = new URLSearchParams({
+/** Form body for the HUC8s an AOI touches — what the desktop resolves with
+ *  fimserve.getIntersectedHUC8ID. POSTed (a real AOI can have thousands of
+ *  vertices, too long for a URL); coordinates rounded to ~0.1 m. Simplified
+ *  outlines, WGS84 GeoJSON. */
+export function huc8QueryBody(geom: Polygon | MultiPolygon): URLSearchParams {
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  const rings = (geom.type === 'Polygon' ? geom.coordinates : geom.coordinates.flat())
+    .map((ring) => ring.map((p) => [r6(p[0]), r6(p[1])]));
+  return new URLSearchParams({
     geometry: JSON.stringify({ rings, spatialReference: { wkid: 4326 } }),
     geometryType: 'esriGeometryPolygon',
     inSR: '4326',
@@ -195,7 +199,28 @@ export function huc8QueryUrl(geom: Polygon | MultiPolygon): string {
     maxAllowableOffset: '0.002',
     f: 'geojson',
   });
-  return `${WBD_HUC8_URL}?${params.toString()}`;
+}
+
+/** The features of a WBD answer. ArcGIS reports many failures as HTTP 200
+ *  with {"error": {...}} — surface those instead of "no HUC8 found". */
+export function wbdFeatures(body: unknown): Feature[] {
+  const b = body as { error?: { message?: string }; features?: unknown };
+  if (b && typeof b === 'object' && b.error) {
+    throw new Error(b.error.message || 'USGS returned an error');
+  }
+  if (!b || !Array.isArray(b.features)) throw new Error('unexpected answer from USGS');
+  return b.features as Feature[];
+}
+
+/** A Polygon whose rings are closed-able lists (4+) of finite WGS84 pairs —
+ *  anything else would crash the area/bounds math. */
+export function isValidPolygon(g: unknown): g is Polygon {
+  const p = g as Polygon;
+  return !!p && p.type === 'Polygon' && Array.isArray(p.coordinates) && p.coordinates.length > 0
+    && p.coordinates.every((ring) => Array.isArray(ring) && ring.length >= 4 && ring.every((pt) =>
+      Array.isArray(pt) && pt.length >= 2
+      && Number.isFinite(pt[0]) && Math.abs(pt[0]) <= 180
+      && Number.isFinite(pt[1]) && Math.abs(pt[1]) <= 90));
 }
 
 /** The desktop's run, stage by stage (gui/mode_fimserv.py _fim_start_card). */
@@ -209,15 +234,23 @@ export const RUN_STAGES = [
 /** The bounding box (as a Polygon) around polygon features — for zooming the
  *  map out to the HUC8s. null when there is nothing to frame. */
 export function bboxPolygon(features: Feature[]): Polygon | null {
-  const pts: Position[] = [];
+  // plain loops: spreading every HUC vertex into Math.min can overflow the stack
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const visit = (rings: Position[][]) => {
+    for (const ring of rings) {
+      for (const [x, y] of ring) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  };
   for (const f of features) {
     const g = f.geometry;
-    if (g?.type === 'Polygon') pts.push(...g.coordinates.flat());
-    else if (g?.type === 'MultiPolygon') pts.push(...g.coordinates.flat(2));
+    if (g?.type === 'Polygon') visit(g.coordinates);
+    else if (g?.type === 'MultiPolygon') g.coordinates.forEach(visit);
   }
-  if (!pts.length) return null;
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  if (!Number.isFinite(x0)) return null;
   return { type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] };
 }

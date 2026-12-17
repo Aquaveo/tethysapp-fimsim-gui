@@ -14,7 +14,7 @@ import { NEUSE_AOI } from './exampleAois';
 import { areaKm2 } from './geo';
 import {
   RUN_STAGES, SOURCE_LABELS, STEP_HOURS, bboxPolygon, cardSummary, coverageProblem, defaultCard,
-  huc8QueryUrl, snapToHour, timestepEstimate,
+  WBD_HUC8_URL, huc8QueryBody, isValidPolygon, snapToHour, timestepEstimate, wbdFeatures,
   type ForecastAgg, type ForecastRange, type HandCard, type HandSource,
 } from './handFim';
 import './NewSimulation.css';
@@ -61,34 +61,40 @@ export default function HandFimPreview() {
   const step = STEPS[idx];
 
   const nextId = useRef(1);   // ids stay unique even when one upload adds several AOIs
+  const liveIds = useRef(new Set<number>());   // AOIs not removed (guards late lookups)
 
   // Resolve an AOI's HUC8s (the desktop uses fimserve.getIntersectedHUC8ID).
   const lookupHucs = (id: number, geometry: Polygon) => {
     setHucs((prev) => ({ ...prev, [id]: { status: 'loading', features: [] } }));
-    fetch(huc8QueryUrl(geometry))
+    // POST, not GET: a real uploaded AOI can have thousands of vertices
+    fetch(WBD_HUC8_URL, { method: 'POST', body: huc8QueryBody(geometry) })
       .then((r) => {
         if (!r.ok) throw new Error(`USGS answered ${r.status}`);
-        return r.json() as Promise<FeatureCollection>;
+        return r.json() as Promise<unknown>;
       })
-      .then((fc) => ({ status: 'done', features: fc.features ?? [] }) as HucLookup)
+      .then((body) => ({ status: 'done', features: wbdFeatures(body) }) as HucLookup)
       .catch((e: unknown): HucLookup => (
         { status: 'failed', features: [], error: e instanceof Error ? e.message : String(e) }))
       // an AOI removed while its lookup was in flight stays removed
       .then((res) => {
         setHucs((prev) => (id in prev ? { ...prev, [id]: res } : prev));
-        // zoom out to the whole watersheds — HAND data covers each HUC8 entirely
+        // zoom out to the whole watersheds — HAND data covers each HUC8
+        // entirely — unless the area was removed meanwhile
         const box = bboxPolygon(res.features);
-        if (box) setZoomTo(asServerAoi({ id: -id, name: '', geometry: box, areaKm2: 0 }));
+        if (box && liveIds.current.has(id)) setZoomTo(asServerAoi({ id: -id, name: '', geometry: box, areaKm2: 0 }));
       });
   };
 
   const addAoi = (nm: string, geometry: Polygon) => {
     const id = nextId.current++;
-    setAois((prev) => [...prev, { id, name: nm, geometry, areaKm2: areaKm2(geometry) }]);
+    const area = areaKm2(geometry);   // outside the updater: a bad shape throws HERE
+    liveIds.current.add(id);
+    setAois((prev) => [...prev, { id, name: nm, geometry, areaKm2: area }]);
     setCards((prev) => ({ ...prev, [id]: defaultCard() }));
     lookupHucs(id, geometry);
   };
   const removeAoi = (id: number) => {
+    liveIds.current.delete(id);
     setAois((prev) => prev.filter((a) => a.id !== id));
     setHucs(({ [id]: _gone, ...rest }) => rest);
     setCards(({ [id]: _gone, ...rest }) => rest);
@@ -120,6 +126,8 @@ export default function HandFimPreview() {
       const feats = gj.type === 'FeatureCollection' ? gj.features : [gj];
       const polys = feats.filter((f) => f.geometry?.type === 'Polygon');
       if (!polys.length) throw new Error('no Polygon features found');
+      const bad = polys.findIndex((f) => !isValidPolygon(f.geometry));
+      if (bad >= 0) throw new Error(`feature ${bad + 1} is not a valid WGS84 polygon`);
       polys.forEach((f, i) => addAoi(
         String(f.properties?.name ?? `${file.name.replace(/\.\w+$/, '')} ${i + 1}`),
         f.geometry as Polygon));
@@ -132,7 +140,11 @@ export default function HandFimPreview() {
   const setCard = (id: number, patch: Partial<HandCard>) =>
     setCards((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
 
-  const canNext = idx === 0 ? !!name.trim() : idx === 1 ? aois.length > 0 : false;
+  // step i is reachable only when every earlier step is complete
+  const stepOk = [!!name.trim(), aois.length > 0, true];
+  const reachable = (i: number) => stepOk.slice(0, i).every(Boolean);
+  const canNext = reachable(idx + 1) && idx < STEPS.length - 1;
+  const goTo = (i: number) => { setZoomTo(null); setIdx(i); };
 
   return (
     <div className="ns-wrap">
@@ -145,7 +157,7 @@ export default function HandFimPreview() {
                 {i > 0 && <span className={'ns-line' + (i <= idx ? ' done' : '')} aria-hidden="true" />}
                 <button type="button" className={`ns-step ${state}`}
                   aria-current={state === 'active' ? 'step' : undefined}
-                  onClick={() => (i <= idx || canNext) && setIdx(i)}>
+                  onClick={() => reachable(i) && goTo(i)}>
                   <span className="ns-dot" aria-hidden="true">{state === 'done' ? '✓' : i + 1}</span>
                   <span className="ns-step-label">{s.label}</span>
                 </button>
@@ -292,11 +304,11 @@ export default function HandFimPreview() {
 
         <div className="ns-nav">
           {idx > 0 ? (
-            <button type="button" className="button-secondary" onClick={() => setIdx(idx - 1)}>← Back</button>
+            <button type="button" className="button-secondary" onClick={() => goTo(idx - 1)}>← Back</button>
           ) : <Link to="/new" className="button-secondary hf-back">← Back to FIMsim</Link>}
           <div className="ns-nav-right">
             {idx < STEPS.length - 1 ? (
-              <button type="button" className="button-primary" disabled={!canNext} onClick={() => setIdx(idx + 1)}>
+              <button type="button" className="button-primary" disabled={!canNext} onClick={() => goTo(idx + 1)}>
                 Next →
               </button>
             ) : (

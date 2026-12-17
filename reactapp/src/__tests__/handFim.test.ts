@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Polygon } from 'geojson';
 import {
-  bboxPolygon, cardSummary, coverageProblem, defaultCard, huc8QueryUrl, snapToHour, timestepEstimate,
+  bboxPolygon, cardSummary, coverageProblem, defaultCard, huc8QueryBody, isValidPolygon, snapToHour,
+  timestepEstimate, wbdFeatures,
   type HandCard,
 } from '../handFim';
 
@@ -74,11 +75,27 @@ describe('helpers', () => {
     expect(cardSummary(card({ source: 'forecast' }))).toBe('Forecast · mediumrange · latest run');
   });
 
-  it('huc8QueryUrl asks WBD for an intersect in WGS84 GeoJSON', () => {
-    const url = new URL(huc8QueryUrl({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }));
-    expect(url.searchParams.get('spatialRel')).toBe('esriSpatialRelIntersects');
-    expect(url.searchParams.get('f')).toBe('geojson');
-    expect(JSON.parse(url.searchParams.get('geometry')!).rings).toHaveLength(1);
+  it('huc8QueryBody asks WBD for an intersect in WGS84 GeoJSON, rounded', () => {
+    const body = huc8QueryBody({ type: 'Polygon', coordinates: [[[0.123456789, 0], [1, 0], [1, 1], [0.123456789, 0]]] });
+    expect(body.get('spatialRel')).toBe('esriSpatialRelIntersects');
+    expect(body.get('f')).toBe('geojson');
+    const rings = JSON.parse(body.get('geometry')!).rings;
+    expect(rings).toHaveLength(1);
+    expect(rings[0][0][0]).toBe(0.123457);
+  });
+
+  it('wbdFeatures surfaces ArcGIS errors sent with HTTP 200', () => {
+    expect(() => wbdFeatures({ error: { code: 400, message: 'Invalid geometry' } })).toThrow('Invalid geometry');
+    expect(() => wbdFeatures({})).toThrow(/unexpected/);
+    expect(wbdFeatures({ type: 'FeatureCollection', features: [] })).toEqual([]);
+  });
+
+  it('isValidPolygon rejects shapes that would crash the area math', () => {
+    expect(isValidPolygon({ type: 'Polygon', coordinates: [] })).toBe(false);
+    expect(isValidPolygon({ type: 'Polygon', coordinates: [[[0, 0], [1, 0]]] })).toBe(false);
+    expect(isValidPolygon({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], ['a', 0]]] })).toBe(false);
+    expect(isValidPolygon({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 91], [0, 0]]] })).toBe(false);
+    expect(isValidPolygon({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] })).toBe(true);
   });
 
   it('bboxPolygon frames polygons and multipolygons, null when empty', () => {
