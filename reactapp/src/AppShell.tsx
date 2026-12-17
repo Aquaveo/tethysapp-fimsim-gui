@@ -9,6 +9,7 @@ import Footer from './Footer';
 import SimulationsList from './SimulationsList';
 import WelcomeModal from './WelcomeModal';
 import { ActiveModelContext } from './activeModel';
+import { logoutUrl, signedInUsername } from './session';
 import type { ModelId } from './steps';
 import './AppShell.css';
 
@@ -28,6 +29,8 @@ export default function AppShell() {
   // FE58: the wizard publishes the open project's model; the header shows it
   const [model, setModel] = useState<ModelId | null>(null);
   const activeModel = useMemo(() => ({ model, setModel }), [model]);
+  const username = signedInUsername();
+  const signOutHref = logoutUrl();
 
   return (
     <ActiveModelContext.Provider value={activeModel}>
@@ -45,7 +48,13 @@ export default function AppShell() {
             Documentation
           </NavLink>
           <SimulationsList />
-          <div className="wk-nav-foot">Signed in</div>
+          <div className="wk-nav-foot">
+            Signed in{username && <> as <strong>{username}</strong></>}
+            {/* Full navigation (not a router Link) so the Django session really ends. */}
+            {signOutHref && (
+              <a className="wk-nav-signout" href={signOutHref}>Sign out</a>
+            )}
+          </div>
         </nav>
 
         <main className="wk-detail">

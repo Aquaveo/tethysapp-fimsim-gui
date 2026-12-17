@@ -114,6 +114,15 @@
 .wk-nav-item.is-active { background: rgba(255, 255, 255, 0.18); color: #fff; font-weight: 600; }
 /* Sits at the sidebar's bottom, over the FilterSidebar white swoosh → dark text. */
 .wk-nav-foot { margin-top: auto; font-size: 0.72rem; color: var(--color-text); font-weight: 600; padding: 0.5rem; }
+/* "Sign out" sits on its own line under "Signed in as" (as in FIMeval). */
+.wk-nav-signout {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+.wk-nav-signout:hover { text-decoration: underline; }
 
 
 .wk-detail {

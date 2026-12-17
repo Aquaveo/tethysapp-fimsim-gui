@@ -14,6 +14,7 @@ from functools import wraps
 from pathlib import Path
 
 from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from geoalchemy2.shape import from_shape
 from shapely.geometry import shape
@@ -31,9 +32,17 @@ from tethysapp.fimsim_gui.services import resolve_aoi_context
 logger = logging.getLogger(__name__)
 
 
-@controller(login_required=False)
+@controller(login_required=True)
+@never_cache
 def home(request):
-    """App home page (SPA catch-all): serves the built React bundle."""
+    """App home page (SPA catch-all): serves the built React bundle.
+
+    Login-gated (as in FIMeval): the workspace is per user, so a missing or
+    expired session goes to the portal sign-in instead of loading a shell
+    whose API calls would all be refused.  ``never_cache``: the shell names
+    the signed-in user, so Back after "Sign out" must re-request it (and be
+    redirected) rather than show the old page from the browser cache.
+    """
     return App.render(request, 'index.html')
 
 

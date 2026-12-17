@@ -18,7 +18,10 @@
   </head>
 
   <body style="margin: 0;">
-    <div id="root"></div>
+    {# The SPA reads these for "Signed in as <user>" and the "Sign out" link. #}
+    <div id="root"
+         data-username="{{ request.user.username }}"
+         data-logout-url="{% url 'accounts:logout' %}"></div>
 
     <!-- React JS bundle -->
     <script type="module"
