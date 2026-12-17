@@ -292,31 +292,56 @@ export function hucRows(areas: { name: string; features: Feature[] }[]): HucRow[
   return [...rows.values()].sort((x, y) => x.code.localeCompare(y.code));
 }
 
-/** Flood maps one card produces for its area: the overview map plus one per
- *  timestep (range), one per chosen time (specific), or one (forecast). */
-export function mapCount(card: HandCard): number {
-  if (card.source === 'forecast') return 1;
-  if (card.period === 'specific') return card.specific.length;
+/** NWM short range is hourly out to 18 h (fimcore FIMserv_api.py notes 18
+ *  forecast-hour maps). Medium and long range depend on the forecast run. */
+const SHORT_RANGE_HOURS = 18;
+
+/** Whether a card yields a FloodMaps/ series (one map per timestep) plus a
+ *  maximum-extent overview, as fimcore's generate_fim_mode builds it. */
+export function hasTimesteps(card: HandCard): boolean {
+  if (card.source === 'forecast') return true;
+  if (card.period === 'specific') return card.specific.length >= 2;
+  return timestepEstimate(card) !== null;
+}
+
+/** Flood maps one card produces for its area, counting the overview map;
+ *  null when it is only known at run time (medium / long range forecasts:
+ *  one per forecast hour). */
+export function mapCount(card: HandCard): number | null {
+  if (card.source === 'forecast') {
+    return card.forecastRange === 'shortrange' ? SHORT_RANGE_HOURS + 1 : null;
+  }
+  if (card.period === 'specific') {
+    const n = card.specific.length;
+    return n >= 2 ? n + 1 : n;
+  }
   const est = timestepEstimate(card);
   return 1 + (est ? est.steps : 0);
+}
+
+/** fimcore's per-timestep slug: 2020-05-20_0000 (FIMserv_api._stamp_to_slug). */
+function slug(ms: number): string {
+  const d = new Date(ms).toISOString();
+  return `${d.slice(0, 10)}_${d.slice(11, 13)}${d.slice(14, 16)}`;
 }
 
 /** Example output files of one area's run, named as fimcore's FIMserv_api
  *  writes them (extent family; depth rasters are optional). */
 export function exampleOutputs(hucs: string[], card: HandCard): string[] {
-  const out = hucs.map((h) => `output/flood_${h}/${h}_inundation/  (HAND-FIM rasters for HUC8 ${h})`);
-  if (hucs.length > 1) out.push('mosaicked_allhuc_extent.tif  (all HUC8s merged)');
-  out.push('clipped_extent_FIM.tif  (the flood map, clipped to your area)');
-  if (mapCount(card) > 1 && card.period === 'range' && card.source !== 'forecast') {
-    const h = hucs[0] ?? '03020201';
-    const t = utcMs(card.start);
-    if (!Number.isNaN(t)) {
-      const d = new Date(t).toISOString();
-      const ymd = d.slice(0, 10).replace(/-/g, '');
-      const hh = d.slice(11, 13);
-      out.push(card.source === 'analysis_assim'
-        ? `analysis_assim_${h}_${ymd}_${hh}UTC_inundation.tif  (one per timestep)`
-        : `NWM_${ymd}${hh}0000_${h}_inundation.tif  (one per timestep)`);
+  const out = hucs.map((h) => `output/flood_${h}/${h}_inundation/  (fimserve's working rasters for HUC8 ${h})`);
+  const series = hasTimesteps(card);
+  // with a timestep series the overview is the cell-wise maximum, not a mosaic
+  if (hucs.length > 1 && !series) out.push('mosaicked_allhuc_extent.tif  (all HUC8s merged)');
+  out.push(series
+    ? 'clipped_extent_FIM.tif  (overview: the maximum flood extent, clipped to your area)'
+    : 'clipped_extent_FIM.tif  (the flood map, clipped to your area)');
+  if (series) {
+    if (card.source === 'forecast') {
+      out.push('FloodMaps/FIM_<forecast hour>.tif  (one per forecast hour)');
+    } else {
+      const first = utcMs(card.period === 'specific' ? card.specific[0] : card.start);
+      const suffix = card.source === 'analysis_assim' ? '_AnA' : '';
+      if (!Number.isNaN(first)) out.push(`FloodMaps/FIM_${slug(first)}${suffix}.tif  (one per timestep)`);
     }
     out.push('FloodMaps/index.csv  (time, file and flooded km² for every timestep)');
   }

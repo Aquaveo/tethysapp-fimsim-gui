@@ -15,7 +15,7 @@ import { NEUSE_AOI } from './exampleAois';
 import { areaKm2 } from './geo';
 import {
   RUN_STAGES, SOURCE_LABELS, STEP_HOURS, bboxPolygon, cardReady, cardSummary, coverageProblem, defaultCard,
-  exampleOutputs, hucRows, mapCount, WBD_HUC8_URL, huc8QueryBody, isValidPolygon, snapToHour,
+  exampleOutputs, hucRows, inConus, mapCount, WBD_HUC8_URL, huc8QueryBody, isValidPolygon, snapToHour,
   timestepEstimate, wbdFeatures,
   type ForecastAgg, type ForecastRange, type HandCard, type HandSource,
 } from './handFim';
@@ -148,7 +148,7 @@ export default function HandFimPreview() {
 
   const rows = hucRows(aois.map((a) => ({ name: a.name, features: hucs[a.id]?.features ?? [] })));
   const conusCodes = (id: number) => (hucs[id]?.features ?? [])
-    .map((f) => String(f.properties?.huc8 ?? '')).filter((c) => rows.find((r) => r.code === c)?.conus).sort();
+    .map((f) => String(f.properties?.huc8 ?? '')).filter(inConus).sort();
   const handOk = aois.length > 0 && aois.every((a) => hucs[a.id]?.status === 'done' && conusCodes(a.id).length > 0);
   const flowOk = aois.every((a) => cards[a.id] && cardReady(cards[a.id]));
 
@@ -162,7 +162,9 @@ export default function HandFimPreview() {
     setZoomTo(box ? asServerAoi({ id: -999, name: '', geometry: box, areaKm2: 0 }) : null);
     setIdx(i);
   };
-  const totalMaps = aois.reduce((n, a) => n + (cards[a.id] ? mapCount(cards[a.id]) : 0), 0);
+  const counts = aois.map((a) => (cards[a.id] ? mapCount(cards[a.id]) : 0));
+  const totalMaps = counts.reduce<number>((n, c) => n + (c ?? 0), 0);
+  const someUnknown = counts.some((c) => c === null);
 
   return (
     <div className="ns-wrap">
@@ -376,15 +378,17 @@ export default function HandFimPreview() {
                     <td><b>{a.name}</b><br /><span className="hf-muted">{a.areaKm2.toFixed(1)} km²</span></td>
                     <td>{conusCodes(a.id).join(', ')}</td>
                     <td>{cardSummary(cards[a.id])}</td>
-                    <td>{mapCount(cards[a.id])}</td>
+                    <td>{mapCount(cards[a.id]) ?? 'one per forecast hour + overview'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p className="hf-estimate">
-              → {totalMaps} flood map{totalMaps === 1 ? '' : 's'} in all. Rough time ≈{' '}
+              → {totalMaps} flood map{totalMaps === 1 ? '' : 's'}{someUnknown ? ' plus the forecast hours' : ''} in
+              all. Rough time ≈{' '}
               {totalMaps >= 90 ? `${(totalMaps / 60).toFixed(1)} hours` : `${totalMaps} min`} of mapping
-              (about 1 min per map, the desktop&apos;s estimate), plus the one-off HAND download.
+              (about 1 min per map, the desktop&apos;s estimate){someUnknown ? ', more for each forecast hour' : ''},
+              plus the one-off HAND download.
             </p>
 
             <h3 className="hf-h3">What Run will do</h3>
@@ -396,7 +400,7 @@ export default function HandFimPreview() {
                     {[
                       `${rows.filter((r) => r.conus).length} HUC8(s): ${rows.filter((r) => r.conus).map((r) => r.code).join(', ')}`,
                       [...new Set(aois.map((a) => cardSummary(cards[a.id]).split(' · ')[0]))].join(' + '),
-                      `${totalMaps} map(s) across ${aois.length} area(s)`,
+                      `${totalMaps}${someUnknown ? '+' : ''} map(s) across ${aois.length} area(s)`,
                       `${aois.length} area(s), each clipped to its own outline`,
                     ][i]}
                   </span>

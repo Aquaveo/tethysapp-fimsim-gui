@@ -131,26 +131,36 @@ describe('five-step helpers', () => {
     expect(rows[0]).toMatchObject({ name: 'Upper Neuse', areaSqKm: 6271, areas: ['A', 'B'], conus: true });
   });
 
-  it('mapCount: overview + timesteps, specific times, or one forecast map', () => {
-    // 2020-05-20 00:00 to 05-22 00:00 every 6 h = 9 timesteps, plus the overview
+  it('mapCount: counts the overview, as fimcore generate_fim_mode builds it', () => {
+    // 2020-05-20 00:00 to 05-22 00:00 every 6 h = 9 timesteps, plus the max overview
     expect(mapCount(card())).toBe(10);
     expect(mapCount(card({ perTimestep: false }))).toBe(1);
-    expect(mapCount(card({ period: 'specific', specific: ['2020-05-21 00:00:00', '2020-05-21 06:00:00'] }))).toBe(2);
-    expect(mapCount(card({ source: 'forecast' }))).toBe(1);
+    // one specific time IS the map; two or more get a FloodMaps series + overview
+    expect(mapCount(card({ period: 'specific', specific: ['2020-05-21 00:00:00'] }))).toBe(1);
+    expect(mapCount(card({ period: 'specific', specific: ['2020-05-21 00:00:00', '2020-05-21 06:00:00'] }))).toBe(3);
+    // short range: 18 forecast hours + overview; medium/long only known at run time
+    expect(mapCount(card({ source: 'forecast', forecastRange: 'shortrange' }))).toBe(19);
+    expect(mapCount(card({ source: 'forecast', forecastRange: 'mediumrange' }))).toBeNull();
   });
 
-  it('exampleOutputs: fimcore names, mosaic only for several HUC8s, A&A timestep naming', () => {
-    const one = exampleOutputs(['03020201'], card({ perTimestep: false }));
-    expect(one.some((f) => f.startsWith('mosaicked_allhuc_extent.tif'))).toBe(false);
-    expect(one.some((f) => f.startsWith('clipped_extent_FIM.tif'))).toBe(true);
+  it('exampleOutputs: one map, no series -> mosaic + clipped, no FloodMaps', () => {
+    const out = exampleOutputs(['03020201', '03020202'], card({ perTimestep: false }));
+    expect(out.some((f) => f.startsWith('mosaicked_allhuc_extent.tif'))).toBe(true);
+    expect(out.some((f) => f.startsWith('clipped_extent_FIM.tif'))).toBe(true);
+    expect(out.some((f) => f.startsWith('FloodMaps/'))).toBe(false);
+  });
 
-    const many = exampleOutputs(['03020201', '03020202'], card());
-    expect(many.some((f) => f.startsWith('mosaicked_allhuc_extent.tif'))).toBe(true);
-    expect(many).toContain('NWM_20200520000000_03020201_inundation.tif  (one per timestep)');
-    expect(many.some((f) => f.startsWith('FloodMaps/index.csv'))).toBe(true);
+  it('exampleOutputs: a series -> FloodMaps/FIM_<slug>.tif + index, max overview, no mosaic', () => {
+    const out = exampleOutputs(['03020201', '03020202'], card());
+    expect(out.some((f) => f.startsWith('mosaicked_allhuc_extent.tif'))).toBe(false);
+    expect(out.some((f) => f.startsWith('FloodMaps/FIM_2020-05-20_0000.tif'))).toBe(true);
+    expect(out.some((f) => f.startsWith('FloodMaps/index.csv'))).toBe(true);
 
     const ana = exampleOutputs(['03020201'], card({ source: 'analysis_assim', start: '2024-06-01T05:00', end: '2024-06-02T05:00' }));
-    expect(ana.some((f) => f.startsWith('analysis_assim_03020201_20240601_05UTC_inundation.tif'))).toBe(true);
+    expect(ana.some((f) => f.startsWith('FloodMaps/FIM_2024-06-01_0500_AnA.tif'))).toBe(true);
+
+    const fc = exampleOutputs(['03020201'], card({ source: 'forecast' }));
+    expect(fc.some((f) => f.startsWith('FloodMaps/FIM_<forecast hour>.tif'))).toBe(true);
   });
 
   it('cardReady: false on bad dates or no specific times', () => {
