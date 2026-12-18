@@ -78,6 +78,19 @@ export default function ProjectStep() {
                     <span className="ps-model-note">{MODELS[m].note}</span>
                   </label>
                 ))}
+                {c.id === 'flood-mapping' && (
+                  // Browser-only preview of the desktop's HAND-FIM workflow —
+                  // not a real model yet, so a link, not a radio option.
+                  <Link to="/preview/hand-fim" className="ps-model ps-model-preview">
+                    <span className="ps-model-name">
+                      FIMSim (OWP HAND-FIM) <span className="ps-model-tag is-hand">Preview</span>
+                    </span>
+                    <span className="ps-model-note">
+                      NOAA OWP&apos;s HAND-based flood mapping with National Water Model
+                      streamflow (via fimserve). Try the workflow — running comes next.
+                    </span>
+                  </Link>
+                )}
               </div>
             ))}
           </div>

@@ -1,0 +1,58 @@
+/* reactapp/src/HandFimPreview.css — the OWP HAND-FIM preview wizard. Layout
+   comes from NewSimulation.css / AoiStep.css; these are the preview's extras. */
+
+.hf-banner {
+  margin-bottom: 0.9rem; padding: 0.55rem 0.8rem;
+  border-left: 4px solid #d69e2e; border-radius: var(--radius-md);
+  background: #fffbeb; color: #744210; font-size: 0.85rem; line-height: 1.4;
+}
+.ns-model-badge.is-hand { background: #b7791f; }
+
+.hf-muted { font-size: 0.8rem; color: var(--color-text-muted); line-height: 1.4; margin: 0.4rem 0; }
+.hf-project { max-width: 34rem; }
+/* a <label> styled as a button: match the native <button> text size */
+.hf-upload { position: relative; cursor: pointer; font-size: 0.8333rem; }
+.hf-back { text-decoration: none; font-size: 0.8333rem; }
+.hf-upload input { position: absolute; opacity: 0; width: 0; height: 0; }
+.hf-hucs { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.78rem; color: var(--color-text-secondary); }
+.hf-huc b { color: #975a16; }
+.hf-remove { border-radius: 0; border-width: 0 0 0 1px; }
+
+.hf-cards { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.hf-card {
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface); box-shadow: var(--shadow-sm);
+}
+.hf-card.is-open { border-color: var(--color-primary); }
+.hf-card-head {
+  width: 100%; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  padding: 0.55rem 0.8rem; background: none; border: 0; cursor: pointer;
+  text-align: left; font: inherit; color: var(--color-text);
+}
+.hf-card-head .hf-muted { margin: 0; }
+.hf-status { margin-left: auto; font-size: 0.78rem; color: var(--color-success); }
+.hf-status.is-bad { color: var(--color-error); }
+.hf-card-body { padding: 0.2rem 0.9rem 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.86rem; }
+.hf-row { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.hf-row legend { font-weight: 600; margin-bottom: 0.3rem; padding: 0; }
+.hf-row > span { font-weight: 600; }
+.hf-row input, .hf-row select { font: inherit; padding: 0.2rem 0.35rem; }
+.hf-radio { display: inline-flex; align-items: center; gap: 0.35rem; }
+.hf-estimate { margin: 0; font-size: 0.8rem; color: #975a16; }
+.hf-times { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.hf-times li { padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--color-surface-alt); font-size: 0.8rem; }
+.hf-x { border: 0; background: none; cursor: pointer; color: var(--color-error); font-weight: 700; }
+
+.hf-h3 { font-size: 0.95rem; margin: 1.1rem 0 0.4rem; }
+.hf-stages { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.86rem; }
+
+.hf-table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.84rem; }
+.hf-table th, .hf-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.hf-table th { font-weight: 600; color: var(--color-text-secondary); background: var(--color-surface-alt); }
+.hf-code { color: #975a16; }
+.hf-ok { color: var(--color-success); }
+.hf-bad { color: var(--color-error); }
+.hf-for-run { display: block; font-size: 0.78rem; color: #975a16; }
+.hf-outputs { margin: 0.3rem 0; font-size: 0.84rem; }
+.hf-outputs ul { margin: 0.3rem 0 0.3rem 1.2rem; padding: 0; }
+.hf-outputs code { font-size: 0.78rem; }

@@ -9,6 +9,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import AppShell from './AppShell';
 import NewSimulation from './NewSimulation';
 import Docs from './Docs';
+import HandFimPreview from './HandFimPreview';
 
 const basename = import.meta.env.PROD ? '/apps/fimsim-gui' : '/';
 
@@ -22,6 +23,7 @@ export const router = createBrowserRouter(
         { path: 'new', element: <NewSimulation /> },
         { path: 'new/:projectId', element: <NewSimulation /> },
         { path: 'new/:projectId/:model', element: <NewSimulation /> },
+        { path: 'preview/hand-fim', element: <HandFimPreview /> },
         { path: 'docs', element: <Docs /> },
       ],
     },
