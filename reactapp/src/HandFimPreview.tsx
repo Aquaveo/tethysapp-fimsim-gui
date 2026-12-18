@@ -194,7 +194,7 @@ export default function HandFimPreview() {
           today, use the desktop FIMsim.
         </div>
         <p className="ns-eyebrow">
-          <span className="ns-model-badge is-hand">OWP HAND-FIM · preview</span>
+          <span className="ns-model-badge is-hand">FIMSim (OWP HAND-FIM) · preview</span>
           Step {idx + 1} of {STEPS.length}
           {name.trim() && idx > 0 && <span className="ns-project-tag">{name.trim()}</span>}
         </p>
