@@ -374,6 +374,22 @@ hours. Check the Dask dashboard first.
 - **Limits** (`storage_quota_gb`, `max_concurrent_jobs`, …) apply on the next submit,
   with no restart.
 
+**Launch steps once the NWM key arrives** (NGIAB-CloudInfra #606)
+1. Merge and deploy sign-in (PR #18) first: CIROH's key policy asks for login on every
+   page. Restart the portal.
+2. If CIROH grants the key on the promise of a per-user limit, build that limit first
+   (about 4 h, see §11).
+3. Set the `nwm_api_key` secret in the Tethys admin. No restart is needed.
+4. Check that A2F's Streamflow step now offers NWM sources, not only GEOGLOWS.
+5. Run the A2F acceptance case, ARC TC3 with NWM (§10, board item BE31), and compare it
+   with the desktop's output.
+6. Check that the key appears in no worker log, `StepRun` row or browser response.
+7. Announce the launch.
+
+If the key does not come: CIROH is checking whether the NWM data can be read without a
+key, or fetched once and stored in a table the app reads. Either way, A2F keeps working
+with GEOGLOWS meanwhile.
+
 **Open questions for the deployment owner** (record the answers in this section):
 how the CIROH portal is hosted and restarted; where the Dask cluster runs and how big
 it is; where LISFLOOD-FP and the ARC stack are installed on the workers; production
