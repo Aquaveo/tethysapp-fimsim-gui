@@ -134,6 +134,9 @@ Developed on WSL2 (Ubuntu) with a conda env named `tethys`.
      -v ~/tethysdev/minio_data:/data minio/minio server /data --console-address :9001
    ```
    Create the bucket (`fimsim`) in the console at `http://localhost:9001`.
+   **Use your own credentials.** Pick your own MinIO user and password and create your
+   own access keys in the console. Keys are never handed over between developers: the
+   previous developer's keys only opened a MinIO on their own laptop.
    PostGIS for the persistent store runs in Docker too (port 5433 locally).
 3. **Dask scheduler** (one time): register it and link it to the app.
    ```bash
@@ -148,7 +151,8 @@ Developed on WSL2 (Ubuntu) with a conda env named `tethys`.
      `storage_quota_gb`, `retention_days` (blank means the default in `guards.py`)
    - `lisflood_binary_path`
    - the secret `nwm_api_key`: the CIROH NWM API key. It must never be logged or sent
-     to the browser. Blank means A2F offers GEOGLOWS only.
+     to the browser. Blank means A2F offers GEOGLOWS only. Locally, leave it blank or
+     use a key of your own; the portal's key is set by the portal admin.
 5. **Each session**: three terminals, all from the repo root.
    ```bash
    ./tethysapp/fimsim_gui/scripts/start_scheduler.sh 2>&1 | tee /tmp/fimsim_scheduler.log
@@ -401,36 +405,39 @@ NWM acceptance run of TC3 is still open because it needs the key.
 
 ## 11. State at handoff
 
-*As of mid-December 2026.*
+*As of 17 December 2026.*
 
 **Done and merged to `main`:** LISFLOOD-FP end to end; TRITON decks;
 ARC-Curve2Flood (PR #6, with fimcore PR #1); Preparing Input Data tools and reuse
 (PRs #3–#5).
 
 **In flight**
-- **Sign-in / sign-out:** login required on the home page, plus "Signed in as" and
-  Sign out in the sidebar. Ported from FIMeval on branch `feature/sign-in-out`. It
-  needs a manual sign-in check, then a PR. All API endpoints already require login on
-  `main`; this branch closes the home page too, which CIROH's key policy also asks
-  for.
+- **Sign-in / sign-out:** PR #18 (open). Login required on the home page, plus
+  "Signed in as" and Sign out in the sidebar; ported from FIMeval. All API endpoints
+  already require login on `main`; this closes the home page too, which CIROH's key
+  policy also asks for. Deploy needs a portal restart.
 - **GEOGLOWS stream network outside the AOI:** fimcore PR #2 (open) drops reaches
   that never touch the AOI and keeps crossing reaches whole, so NenCarta keeps the
   topology. Reaches still stick out past the AOI edge on the map. Trimming them for
   display only (about 1 h) waits on whether the UA lab wants it.
 - **A2F with NWM:** blocked on the CIROH NWM API key (NGIAB-CloudInfra #606; CIROH
   asked whether the app is public-facing, answered 2026-12-03) or on a local
-  recurrence table option in NenCarta. Board item BE31 (acceptance) waits on this.
+  recurrence table option in NenCarta. CIROH was pinged again on 2026-12-17 and the
+  portal's backend developer was added to the issue. Board item BE31 (acceptance)
+  waits on this.
 - **TRITON on HPC:** CIROH resource request NGIAB-CloudInfra #611 and this repo's
   issue #15 (sub-issues #7–#14). Led by the GPU/HPC lead. Open: the CIROH lab PI's
   agreement, the NSF ACCESS ID, and which cluster (Anvil was suggested; CIROH says any
   HPC would work). #8 and #10 don't need a cluster and can start any time.
 
-- **OWP HAND-FIM:** a clickable preview of the desktop's HAND-FIM workflow (branch
-  `feature/hand-fim-preview`). fimcore branch `sync/fimserv-desktop-1.2.3` brings
-  `FIMserv_api.py` up to the desktop (Analysis & Assimilation, fimserve 0.2.13).
-  Never `pip install fimserve` with dependency resolution: use
-  `requirements-fimserv.txt` with `--no-deps`. Next steps and tickets:
-  [`docs/hand-fim-plan.md`](hand-fim-plan.md).
+- **OWP HAND-FIM:** PR #17 (open) adds a browser-only preview at `/preview/hand-fim`
+  with the same five steps as the other wizards (Project, AOI, HUC8 / HAND Data,
+  Streamflow, Run). Nothing runs: the Generate button is disabled. fimcore PR #3
+  (open) brings `FIMserv_api.py` up to desktop FIMsim 1.2.3 (Analysis & Assimilation,
+  fimserve 0.2.13). Never `pip install fimserve` with dependency resolution: use
+  `requirements-fimserv.txt` with `--no-deps`. Next steps:
+  [`docs/hand-fim-plan.md`](hand-fim-plan.md); tickets HF-1 to HF-8 are on the
+  FIMsim board (task group 25393, FIMSIM-BE32–BE37 and FE79–FE80), unassigned.
 
 **Known issues and follow-ups (not ticketed yet)**
 - No full log view. The step panel shows the latest progress line and, on failure,
