@@ -49,7 +49,6 @@ desktop FIMsim author at the UA lab) and part of the CIROH FIM ecosystem with
 | Design docs, ticket history | `docs/` in this repo |
 | Test data (desktop author's test cases) | Shared Box folder "FIMsim". Ask the desktop FIMsim author for access |
 | Task board | Aquaveo's OpenProject. Ask the project lead |
-| Deployment primer (for whoever runs the servers) | Published page "FIMsim Deployment Primer". Ask the project lead for the link |
 
 **The short version:** read §2, set up §3, then open a project in the app and follow
 one model end to end while reading §5. Before changing anything, read §12.
@@ -321,9 +320,7 @@ The workers need outbound internet for all of these.
 ## 9. Deploying and operating on the CIROH portal
 
 Production infrastructure (the portal host, the Dask cluster, storage) is owned by
-Aquaveo's deployment owner, not by the app developer. The "FIMsim Deployment Primer"
-page has the full checklist: components, settings, first install, the update rules
-and a troubleshooting table. Ask the project lead for the link. The essentials:
+Aquaveo's deployment owner, not by the app developer. The essentials:
 
 **What a server needs.** The portal and the workers must run the **same code**,
 because the workers import this app and fimcore directly.
